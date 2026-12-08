@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Download, Gamepad2, Heart, Keyboard, Maximize, Minus, Plus, Volume2, VolumeX, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, CircleHelp, Download, Gamepad2, Heart, Maximize, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { Dropdown } from '@/components/ui/Dropdown';
 import { useLanguage } from '@/lib/i18n';
-import Arcade, { type ArcadeGlyph } from './Arcade';
+import type { ArcadeGlyph } from './Arcade';
 import { GlyphSample, RoomCanvas, exportRoomSvg, makeRoomDownload, roomArtboard, type RoomSelection } from './RoomCanvas';
-import { loadRoomFont, type RoomFont, type RoomGlyph } from './fontEngine';
+import type { RoomFont, RoomGlyph } from './fontEngine';
 import {
   clamp, defaultRoomText, editRoomText, findRoomFamily, firstRoomLetter, getRoomLetters, readRoomDraft, readRoomFavorites,
   roomFamilies, roomFontUrl, roomPapers, roomTextLimit, roomWords, roomZoom, saveRoomDraft, saveRoomFavorites,
@@ -13,11 +12,12 @@ import {
 } from './roomData';
 import './type-room.css';
 
-type Modal = 'gallery' | 'keys' | 'arcade' | 'export';
+const Arcade = lazy(() => import('./Arcade'));
+
+type Modal = 'gallery' | 'keys' | 'arcade' | 'export' | 'settings';
 type Panel = 'variants' | 'ligatures' | 'words';
 type LigatureChoice = { start: number; length: number; text: string; glyph: RoomGlyph };
 type FontStatus = { url: string; font?: RoomFont; error?: boolean };
-const familyOptions = roomFamilies.map(({ id, name }) => ({ value: id, label: name }));
 const numberFormat = (n: number) => String(n).padStart(2, '0');
 
 function RoomModal({ title, onClose, closeLabel, children, wide = false }: { title: string; onClose: () => void; closeLabel: string; children: ReactNode; wide?: boolean }) {
@@ -45,17 +45,21 @@ function VariantCard({ glyph, number, active, saved, label, favoriteLabel, onCho
   </div>;
 }
 
-function useRoomFont(url: string) {
+function useRoomFont(url: string, opticalSize?: number) {
   const [value, setValue] = useState<FontStatus | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    loadRoomFont(url).then(font => {
-      const axis = font.axes.wght;
-      return axis && axis.default !== 400 ? font.variation({ wght: clamp(400, axis.min, axis.max) }) : font;
+    import('./fontEngine').then(({ loadRoomFont }) => loadRoomFont(url)).then(font => {
+      const weights = font.axes.wght;
+      const optics = font.axes.opsz;
+      const settings: Record<string, number> = {};
+      if (weights && weights.default !== 400) settings.wght = clamp(400, weights.min, weights.max);
+      if (optics && opticalSize !== undefined) settings.opsz = clamp(opticalSize, optics.min, optics.max);
+      return Object.keys(settings).length ? font.variation(settings) : font;
     }).then(font => { if (current) setValue({ url, font }); }, () => { if (current) setValue({ url, error: true }); });
     return () => { current = false; };
-  }, [url, attempt]);
+  }, [url, opticalSize, attempt]);
   const retry = () => { setValue(null); setAttempt(value => value + 1); };
   return { font: value?.url === url ? value.font ?? null : null, error: value?.url === url && value.error, retry };
 }
@@ -76,18 +80,23 @@ export default function TypeLabPage() {
   const [persisted, setPersisted] = useState(true);
   const soundRef = useRef<AudioContext | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const toolsRegion = useRef<HTMLDivElement>(null);
   const sessionParams = useRef(params);
   const family = findRoomFamily(draft.family) || roomFamilies[0];
   const paper = roomPapers.find(choice => choice.id === draft.paper) || roomPapers[0];
-  const { font, error, retry } = useRoomFont(roomFontUrl(family, draft.face));
+  const canSwash = 'swashes' in family && family.swashes;
+  const { font, error, retry } = useRoomFont(roomFontUrl(family, draft.face), 'opticalSize' in family ? family.opticalSize : undefined);
   const characters = useMemo(() => Array.from(draft.text), [draft.text]);
   const letters = useMemo(() => getRoomLetters(draft.text), [draft.text]);
   const selectionText = characters.slice(selection.start, selection.end).join('');
   const single = letters.some(({ start, end }) => start === selection.start && end === selection.end);
-  const shape = useMemo(() => font?.shape(draft.text, { alternates: draft.alternates, ligatures: draft.ligatures, tracking: draft.tracking * font.unitsPerEm / 100 }) ?? null, [font, draft.text, draft.alternates, draft.ligatures, draft.tracking]);
+  const alternateChoices = useMemo(() => canSwash && draft.swashes && font
+    ? { ...font.wordSwashes(draft.text), ...draft.alternates }
+    : draft.alternates, [canSwash, draft.swashes, font, draft.text, draft.alternates]);
+  const shape = useMemo(() => font?.shape(draft.text, { alternates: alternateChoices, ligatures: draft.ligatures, tracking: draft.tracking * font.unitsPerEm / 100 }) ?? null, [font, draft.text, alternateChoices, draft.ligatures, draft.tracking]);
   const variants = useMemo(() => font && single && selectionText.trim() ? font.variants(selectionText) : [], [font, single, selectionText]);
   const signatures = useMemo(() => font?.signature().filter(entry => entry.glyph.path).slice(0, 14) ?? [], [font]);
-  const builtInWords = useMemo(() => font?.readyWords().slice(0, 30) ?? [], [font]);
+  const builtInWords = useMemo(() => panel === 'words' ? font?.readyWords().slice(0, 30) ?? [] : [], [font, panel]);
   const words = useMemo(() => {
     if (!font) return [];
     const presets = (language === 'ru' ? [...roomWords.slice(8), ...roomWords.slice(0, 8)] : roomWords)
@@ -125,7 +134,7 @@ export default function TypeLabPage() {
     return [...unique].map(([letter, { path, bounds }]) => ({ letter, path, bounds }));
   }, [font, modal, shape, signatures]);
 
-  const usedGlyphId = draft.alternates[selection.start] ?? variants[0]?.id;
+  const usedGlyphId = alternateChoices[selection.start] ?? variants[0]?.id;
   const selectedNumber = Math.max(0, variants.findIndex(glyph => glyph.id === usedGlyphId));
   const currentLigature = draft.ligatures[selection.start];
   const favoriteKey = (glyph: RoomGlyph) => `${family.id}/${draft.face}/${glyph.id}`;
@@ -142,6 +151,14 @@ export default function TypeLabPage() {
   useEffect(() => { setPersisted(saveRoomDraft(draft)); }, [draft]);
   useEffect(() => { saveRoomFavorites(favorites); }, [favorites]);
   useEffect(() => () => { void soundRef.current?.close().catch(() => undefined); }, []);
+  useEffect(() => {
+    if (panel === 'variants') return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !toolsRegion.current?.contains(event.target)) setPanel('variants');
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [panel]);
   useEffect(() => {
     const button = strip.current?.querySelector<HTMLElement>(`[data-index="${selection.start}"]`);
     if (!button || !strip.current) return;
@@ -216,6 +233,7 @@ export default function TypeLabPage() {
   function explore(index = selection.start, length = selection.end - selection.start) {
     if (!letters.some(letter => letter.start === index && letter.end === index + length)) { chooseLetter(index, length); return; }
     if (selection.start !== index || !single) chooseLetter(index);
+    setPanel('variants');
     setModal('gallery');
   }
 
@@ -287,8 +305,13 @@ export default function TypeLabPage() {
   function resizeBy(delta: number) { update({ zoom: clamp(draft.zoom + delta, roomZoom.min, roomZoom.max) }); }
 
   function keyboardAction(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || modal === 'arcade' || modal === 'export' || modal === 'keys') return;
+    if (event.defaultPrevented || event.isComposing || (modal && modal !== 'gallery')) return;
     const key = event.key.toLowerCase();
+    if (key === 'escape' && !modal && panel !== 'variants') {
+      event.preventDefault();
+      setPanel('variants');
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && key === 's') {
       event.preventDefault();
       setNotice(saveRoomDraft(draft) ? say('Saved on this device', 'Сохранено на этом устройстве') : say('Device storage is unavailable', 'Хранилище устройства недоступно'));
@@ -386,7 +409,6 @@ export default function TypeLabPage() {
   };
   const canvasReady = font && shape?.entries.some(entry => entry.glyph.path);
   const canvasMessage = error ? say('The typeface could not be loaded.', 'Не удалось загрузить гарнитуру.') : font ? say('Type a word to begin', 'Наберите слово для начала') : say('Loading the typeface…', 'Загружаем гарнитуру…');
-  const panelNames: [Panel, string][] = [['variants', say('Glyphs', 'Глифы')], ['ligatures', say('Ligatures', 'Лигатуры')], ['words', say('Words', 'Слова')]];
 
   function variantCards(items: typeof shownVariants, closeOnChoose = false) {
     return items.map(({ glyph, index }) => <VariantCard key={glyph.id} glyph={glyph} number={index + 1} active={glyph.id === usedGlyphId}
@@ -395,115 +417,104 @@ export default function TypeLabPage() {
   }
 
   return <section className="type-room" aria-labelledby="type-room-title">
-    <header className="type-room__header">
-      <div>
-        <h1 id="type-room-title">{labels.title}</h1>
-        <p>{say('Type a word and change the shape of each letter.', 'Наберите слово и подберите форму для каждой буквы.')}</p>
+    <h1 className="sr-only" id="type-room-title">{labels.title}</h1>
+    <div className="type-room__top">
+      <div className="type-room__families" role="group" aria-label={labels.family}>
+        {roomFamilies.map(item => <button key={item.id} type="button" aria-pressed={family.id === item.id} onClick={() => pickFamily(item.id)}>{item.name}</button>)}
       </div>
       <div className="type-room__header-actions">
-        <button className="type-room__button" type="button" onClick={() => setModal('keys')} aria-label={labels.keys}><Keyboard size={16} /><span>{say('Controls', 'Управление')}</span></button>
-        <button className="type-room__button" type="button" onClick={() => setModal('arcade')} disabled={!font}><Gamepad2 size={16} /><span>{labels.arcade}</span></button>
+        <button className="type-room__button type-room__arcade-button" type="button" aria-label={labels.arcade} onClick={() => setModal('arcade')} disabled={!font}><Gamepad2 size={16} /><span>{labels.arcade}</span></button>
         <button className="type-room__button type-room__button--primary" type="button" onClick={() => { setNotice(''); setModal('export'); }} disabled={!canvasReady}><Download size={15} /><span>{labels.export}</span></button>
       </div>
-    </header>
-    <div className="type-room__workspace">
-      <section className="type-room__spec" aria-label={say('Text and typeface', 'Текст и гарнитура')}>
-        <label className="type-room__label" htmlFor="type-room-text">{labels.type}</label>
-        <div className="type-room__text-wrap">
-          <input id="type-room-text" value={draft.text} autoComplete="off" spellCheck={false} onChange={event => useText(event.target.value)} placeholder={defaultRoomText} />
-          <button type="button" onClick={() => useText('', true)} className="type-room__icon" aria-label={say('Clear text', 'Очистить текст')} disabled={!draft.text}><X size={15} /></button>
-        </div>
-        <label className="type-room__label" htmlFor="type-room-family">{labels.family}</label>
-        <Dropdown id="type-room-family" label={labels.family} value={family.id} options={familyOptions} onChange={pickFamily} className="type-room__dropdown" />
-        <p className="type-room__family-note">{family.kind[language === 'ru' ? 1 : 0]}</p>
-      </section>
+    </div>
 
-      <section className="type-room__appearance" aria-label={say('Specimen settings', 'Настройки превью')}>
-        <div className="type-room__field">
-          <p className="type-room__label">{labels.style}</p>
-          <div className="type-room__segments" role="group" aria-label={labels.style}>
+    <div className="type-room__toolbar">
+      <div className="type-room__typeset">
+        <div className="type-room__segments" role="group" aria-label={labels.style}>
+          {canSwash ? <>
+            <button type="button" aria-pressed={draft.swashes} onClick={() => update({ swashes: true })}>{say('Swashes', 'Росчерки')}</button>
+            <button type="button" aria-pressed={!draft.swashes} onClick={() => update({ swashes: false })}>{say('Classic', 'Классика')}</button>
+          </> : family.italic ? <>
             <button type="button" aria-pressed={draft.face === 'regular'} onClick={() => pickFace('regular')}>{say('Regular', 'Прямое')}</button>
-            {family.italic && <button type="button" aria-pressed={draft.face === 'italic'} onClick={() => pickFace('italic')}>{say('Italic', 'Курсив')}</button>}
-          </div>
+            <button type="button" aria-pressed={draft.face === 'italic'} onClick={() => pickFace('italic')}>{say('Italic', 'Курсив')}</button>
+          </> : <span className="type-room__style-name">{family.id === 'ballet' ? say('Calligraphy', 'Каллиграфия') : say('Regular', 'Прямое')}</span>}
         </div>
-        <div className="type-room__field">
-          <p className="type-room__label">{say('Size', 'Размер')}</p>
-          <div className="type-room__size" role="group" aria-label={say('Size', 'Размер')}>
-            <button type="button" className="type-room__icon" aria-label={say('Smaller', 'Уменьшить')} onClick={() => resizeBy(-10)} disabled={draft.zoom <= roomZoom.min}><Minus size={16} /></button>
-            <button type="button" aria-label={say('Reset size to 100%', 'Вернуть размер 100%')} onClick={() => update({ zoom: 100 })}>{draft.zoom}%</button>
-            <button type="button" className="type-room__icon" aria-label={say('Larger', 'Увеличить')} onClick={() => resizeBy(10)} disabled={draft.zoom >= roomZoom.max}><Plus size={16} /></button>
-          </div>
+        <div className="type-room__features" ref={toolsRegion}>
+          <button type="button" className="type-room__tool" aria-expanded={panel === 'ligatures'} aria-controls={panel === 'ligatures' ? 'type-room-options' : undefined} onClick={() => setPanel(panel === 'ligatures' ? 'variants' : 'ligatures')}>{say('Ligatures', 'Лигатуры')} <ChevronDown size={12} /></button>
+          <button type="button" className="type-room__tool" aria-label={say('Ready-made words', 'Готовые слова')} aria-expanded={panel === 'words'} aria-controls={panel === 'words' ? 'type-room-options' : undefined} onClick={() => setPanel(panel === 'words' ? 'variants' : 'words')}>
+            <span className="type-room__words-wide">{say('Ready-made words', 'Готовые слова')}</span><span className="type-room__words-short">{say('Words', 'Слова')}</span><ChevronDown size={12} />
+          </button>
+          {panel !== 'variants' && <section id="type-room-options" className="type-room__options" aria-label={panel === 'words' ? say('Ready-made words', 'Готовые слова') : say('Ligatures', 'Лигатуры')}>
+            {panel === 'words' ? <div className="type-room__words">{words.map(word => <button type="button" key={word} aria-pressed={draft.text === word} onClick={() => { useText(word, true); setPanel('variants'); }}>{word}<ArrowRight size={13} /></button>)}</div> : <>
+              <p className="type-room__empty">{say('Shift + click to choose two or three letters.', 'Чтобы выбрать буквы, нажмите на них с Shift.')}</p>
+              {currentLigature && <button className="type-room__button type-room__split" type="button" onClick={() => removeLigature(selection.start)}><X size={14} />{say('Remove ligature', 'Разъединить буквы')}</button>}
+              {ligatures.length ? <div className="type-room__combos">{ligatures.map(choice => <button type="button" key={`${choice.start}/${choice.length}/${choice.glyph.id}`} onClick={() => applyLigature(choice)} aria-label={`${say('Apply ligature', 'Применить лигатуру')} ${choice.text} · ${choice.start + 1}`} aria-pressed={draft.ligatures[choice.start]?.glyphId === choice.glyph.id && draft.ligatures[choice.start]?.length === choice.length}><GlyphSample glyph={choice.glyph} /><span>{choice.text}</span></button>)}</div> : <p className="type-room__empty">{say('No ligatures in this selection.', 'Для выбранных букв нет лигатур.')}</p>}
+            </>}
+          </section>}
         </div>
-        <label className="type-room__tracking type-room__field"><span className="type-room__label">{say('Tracking', 'Интервал')} <output>{draft.tracking > 0 ? '+' : ''}{draft.tracking}%</output></span><input type="range" min={-8} max={24} value={draft.tracking} onChange={event => update({ tracking: Number(event.target.value) })} /></label>
-        <div className="type-room__field">
-          <p className="type-room__label">{say('Canvas', 'Холст')}</p>
-          <div className="type-room__papers" role="group" aria-label={say('Canvas color', 'Цвет холста')}>
-            {roomPapers.map(item => <button key={item.id} type="button" className="type-room__swatch" aria-label={item.name[language === 'ru' ? 1 : 0]} aria-pressed={paper.id === item.id}
-              style={{ backgroundColor: item.background, color: item.ink }} onClick={() => update({ paper: item.id })}>{paper.id === item.id && <Check size={14} />}</button>)}
-          </div>
+      </div>
+      <div className="type-room__appearance">
+        <div className="type-room__papers" role="group" aria-label={say('Canvas color', 'Цвет холста')}>
+          {roomPapers.map(item => <button key={item.id} type="button" className="type-room__swatch" aria-label={item.name[language === 'ru' ? 1 : 0]} title={item.name[language === 'ru' ? 1 : 0]} aria-pressed={paper.id === item.id}
+            style={{ backgroundColor: item.background, color: item.ink }} onClick={() => update({ paper: item.id })}>{paper.id === item.id && <Check size={12} />}</button>)}
         </div>
-        <div className="type-room__field type-room__toggles">
-          <div className="type-room__toggle-fields">
-            <label><input type="checkbox" checked={draft.guides} onChange={event => update({ guides: event.target.checked })} />{say('Guides', 'Направляющие')}</label>
-            <label><input type="checkbox" checked={draft.shadow} onChange={event => update({ shadow: event.target.checked })} />{say('Shadow', 'Тень')}</label>
-          </div>
-          <button type="button" aria-label={say('Sound', 'Звук')} aria-pressed={draft.sound} className="type-room__icon" onClick={() => { update({ sound: !draft.sound }); playSound(!draft.sound); }}>{draft.sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+        <div className="type-room__size" role="group" aria-label={say('Size', 'Размер')}>
+          <button type="button" className="type-room__icon" aria-label={say('Smaller', 'Уменьшить')} onClick={() => resizeBy(-10)} disabled={draft.zoom <= roomZoom.min}><Minus size={14} /></button>
+          <button type="button" className="type-room__zoom" aria-label={say('Reset size to 100%', 'Вернуть размер 100%')} onClick={() => update({ zoom: 100 })}>{draft.zoom}%</button>
+          <button type="button" className="type-room__icon" aria-label={say('Larger', 'Увеличить')} onClick={() => resizeBy(10)} disabled={draft.zoom >= roomZoom.max}><Plus size={14} /></button>
         </div>
-      </section>
+        <button type="button" className="type-room__tool type-room__shadow" aria-pressed={draft.shadow} onClick={() => update({ shadow: !draft.shadow })}>{say('Shadow', 'Тень')}</button>
+        <button type="button" className="type-room__icon" aria-label={say('Specimen settings', 'Настройки превью')} title={say('Specimen settings', 'Настройки превью')} onClick={() => setModal('settings')}><SlidersHorizontal size={16} /></button>
+        <button type="button" className="type-room__icon type-room__help" aria-label={labels.keys} title={labels.keys} onClick={() => setModal('keys')}><CircleHelp size={17} /></button>
+      </div>
+    </div>
 
-      <section className="type-room__specimen" aria-label={say('Type specimen', 'Превью шрифта')}>
-        <div className="type-room__specimen-bar"><span>{family.name}</span><span>{family.author}</span></div>
-        <div className="type-room__art">
-          <RoomCanvas shape={shape} font={font} paper={paper} draft={draft} selection={selection} message={canvasMessage} description={say('Vector preview', 'Векторное превью')} onSelect={chooseLetter} onExplore={explore} />
-          {error && <button className="type-room__button type-room__retry" type="button" onClick={retry}>{say('Retry', 'Повторить')}</button>}
+    <section className="type-room__surface" style={{ backgroundColor: paper.background, color: paper.ink }} aria-label={say('Type specimen', 'Превью шрифта')}>
+      <div className="type-room__art">
+        <RoomCanvas shape={shape} font={font} draft={draft} selection={selection} message={canvasMessage} description={say('Vector preview', 'Векторное превью')} onSelect={chooseLetter} onExplore={explore} />
+        {error && <button className="type-room__button type-room__retry" type="button" onClick={retry}>{say('Retry', 'Повторить')}</button>}
+      </div>
+      <div className="type-room__surface-controls">
+        <div className="type-room__word-entry">
+          <input id="type-room-text" aria-label={labels.type} value={draft.text} autoComplete="off" spellCheck={false} onChange={event => useText(event.target.value)} placeholder={say('Type a word…', 'Наберите слово…')} />
+          <button type="button" onClick={() => useText('', true)} className="type-room__icon" aria-label={say('Clear text', 'Очистить текст')} disabled={!draft.text}><X size={14} /></button>
         </div>
         <div className="type-room__letter-bar">
-          <button className="type-room__icon" type="button" onClick={() => moveLetter(-1)} disabled={!canvasReady} aria-label={say('Previous letter', 'Предыдущая буква')}><ArrowLeft size={16} /></button>
+          <button className="type-room__icon" type="button" onClick={() => moveLetter(-1)} disabled={!canvasReady} aria-label={say('Previous letter', 'Предыдущая буква')}><ArrowLeft size={15} /></button>
           <div ref={strip} className="type-room__letter-strip" role="group" aria-label={say('Letters in the specimen', 'Буквы в превью')}>
             {letters.map(({ letter, start, end }, index) => <button key={start} data-index={start} type="button" className="type-room__letter" disabled={!letter.trim() || !font?.has(letter)} aria-pressed={start >= selection.start && start < selection.end} aria-label={`${say('Letter', 'Буква')} ${index + 1} · ${letter}`}
               onClick={event => chooseLetter(start, end - start, event.shiftKey)} onDoubleClick={() => explore(start, end - start)}>{letter.trim() || '·'}</button>)}
           </div>
-          <button className="type-room__icon" type="button" onClick={() => moveLetter(1)} disabled={!canvasReady} aria-label={say('Next letter', 'Следующая буква')}><ArrowRight size={16} /></button>
+          <button className="type-room__icon" type="button" onClick={() => moveLetter(1)} disabled={!canvasReady} aria-label={say('Next letter', 'Следующая буква')}><ArrowRight size={15} /></button>
         </div>
-        <div className="type-room__specimen-status">
-          <span>{shape?.missing.length ? `${say('Unavailable in this face', 'Нет в этом начертании')} ${shape.missing.join(' ')}` : say('Select a letter to see its variants', 'Выберите букву, чтобы увидеть варианты')}</span>
-          <span className="type-room__controller"><Gamepad2 size={15} />{connected ? say('Connected', 'Подключен') : say('Controller supported', 'Поддержка геймпада')}</span>
+        <span className="type-room__controller" title={connected ? say('Controller connected', 'Геймпад подключен') : say('Controller supported', 'Поддержка геймпада')}><Gamepad2 size={17} /><span className="sr-only">{connected ? say('Connected', 'Подключен') : say('Controller supported', 'Поддержка геймпада')}</span></span>
+      </div>
+    </section>
+    {Boolean(shape?.missing.length) && <div className="type-room__missing" role="status"><span>{say('Unavailable in this face', 'Нет в этом начертании')} {shape.missing.join(' ')}</span>
+      {family.id !== 'cormorantgaramond' && shape.missing.some(character => /\p{Script=Cyrillic}/u.test(character)) && <button type="button" className="type-room__tool" onClick={() => pickFamily('cormorantgaramond')}>{say('Use Cormorant Garamond', 'Выбрать Cormorant Garamond')}</button>}
+    </div>}
+
+    <div className="type-room__trays">
+      <section className="type-room__tray" aria-label={say('Glyph variants', 'Варианты глифов')}>
+        <div className="type-room__tray-heading">
+          <div className="type-room__tray-title"><h2>{say('Variants', 'Варианты')}</h2>{variants.length > 0 && <span>{selectionText} · {numberFormat(selectedNumber + 1)} / {numberFormat(variants.length)}</span>}</div>
+          <div className="type-room__variant-actions">
+            <button className="type-room__icon" type="button" aria-label={say('Previous variant', 'Предыдущий вариант')} onClick={() => walkVariant(-1)} disabled={variants.length < 2}><ArrowDown size={15} /></button>
+            <button className="type-room__icon" type="button" aria-label={say('Next variant', 'Следующий вариант')} onClick={() => walkVariant(1)} disabled={variants.length < 2}><ArrowUp size={15} /></button>
+            <button className="type-room__icon" type="button" aria-label={say('Show favorites', 'Показать избранное')} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly(value => !value)} disabled={!variants.length}><Heart size={15} fill={favoriteOnly ? 'currentColor' : 'none'} /></button>
+            <button className="type-room__tool type-room__gallery-button" type="button" onClick={() => explore()} aria-label={labels.gallery} title={labels.gallery} disabled={!variants.length}><Maximize size={14} /><span>{say('Gallery', 'Галерея')}</span></button>
+          </div>
+        </div>
+        <div className="type-room__glyph-grid type-room__glyph-grid--rail">
+          {shownVariants.length ? variantCards(shownVariants) : <p className="type-room__empty">{favoriteOnly ? say('No saved variants for this letter.', 'У этой буквы пока нет избранных вариантов.') : say('Choose a letter on the canvas.', 'Выберите букву на холсте.')}</p>}
         </div>
       </section>
-
-      <aside className="type-room__inspector" aria-label={say('Glyph tools', 'Инструменты глифов')}>
-        <div className="type-room__tabs" role="group" aria-label={say('Glyph tools', 'Инструменты глифов')}>
-          {panelNames.map(([value, name]) => <button type="button" key={value} aria-pressed={panel === value} onClick={() => { setPanel(value); setFavoriteOnly(false); }}>{name}</button>)}
-        </div>
-        {panel === 'variants' && <div className="type-room__panel">
-          <div className="type-room__panel-heading"><div><h2>{selectionText.trim() || '—'}</h2><p>{say('Variant', 'Вариант')} {numberFormat(variants.length ? selectedNumber + 1 : 0)} / {numberFormat(variants.length)}</p></div>
-            <div className="type-room__variant-arrows"><button className="type-room__icon" type="button" aria-label={say('Previous variant', 'Предыдущий вариант')} onClick={() => walkVariant(-1)} disabled={variants.length < 2}><ArrowDown size={16} /></button><button className="type-room__icon" type="button" aria-label={say('Next variant', 'Следующий вариант')} onClick={() => walkVariant(1)} disabled={variants.length < 2}><ArrowUp size={16} /></button></div>
-          </div>
-          {variants.length ? <>
-            <div className="type-room__inline-actions"><button className="type-room__button" type="button" onClick={() => explore()}><Maximize size={13} />{labels.gallery}</button><button className="type-room__icon" type="button" aria-label={say('Show favorites', 'Показать избранное')} aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly(value => !value)}><Heart size={15} fill={favoriteOnly ? 'currentColor' : 'none'} />{favoriteCount > 0 && <span>{favoriteCount}</span>}</button></div>
-            {shownVariants.length ? <div className="type-room__glyph-grid">{variantCards(shownVariants.slice(0, 6))}</div> : <p className="type-room__empty">{say('No saved variants for this letter.', 'У этой буквы пока нет избранных вариантов.')}</p>}
-            {shownVariants.length > 6 && <button type="button" className="type-room__more" onClick={() => explore()}>{say('View all variants', 'Все варианты')} <ArrowRight size={14} /></button>}
-            {variants.length === 1 && <p className="type-room__empty">{say('This letter has a single drawing in this style.', 'В этом начертании у буквы одна форма.')}</p>}
-          </> : <p className="type-room__empty">{say('Select a letter in the specimen.', 'Выберите букву в превью.')}</p>}
-        </div>}
-        {panel === 'ligatures' && <div className="type-room__panel">
-          <h2 className="type-room__side-title">{say('Ligatures', 'Лигатуры')}</h2>
-          <p className="type-room__empty">{say('Select 2–3 letters with Shift + click or apply a combination below.', 'Выберите 2–3 буквы с Shift или нажмите сочетание ниже.')}</p>
-          {currentLigature && <button className="type-room__button type-room__split" type="button" onClick={() => removeLigature(selection.start)}><X size={14} />{say('Remove ligature', 'Разъединить буквы')}</button>}
-          {ligatures.length ? <div className="type-room__combos">{ligatures.map(choice => <button type="button" key={`${choice.start}/${choice.length}/${choice.glyph.id}`} onClick={() => applyLigature(choice)} aria-label={`${say('Apply ligature', 'Применить лигатуру')} ${choice.text} · ${choice.start + 1}`} aria-pressed={draft.ligatures[choice.start]?.glyphId === choice.glyph.id && draft.ligatures[choice.start]?.length === choice.length}><GlyphSample glyph={choice.glyph} /><span>{choice.text}</span></button>)}</div> : <p className="type-room__empty">{say('No ligatures for this combination in the current face.', 'В этом начертании нет лигатур для выбранного сочетания.')}</p>}
-        </div>}
-        {panel === 'words' && <div className="type-room__panel">
-          <h2 className="type-room__side-title">{say('Ready-made words', 'Готовые слова')}</h2>
-          <div className="type-room__words">{words.map(word => <button type="button" key={word} aria-pressed={draft.text === word} onClick={() => useText(word, true)}>{word}<ArrowRight size={13} /></button>)}</div>
-        </div>}
-      </aside>
-
-      <section className="type-room__signature" aria-label={say('Signature glyphs', 'Характерные глифы')}>
-        <div><h2>{say('Signature glyphs', 'Характерные глифы')}</h2><p>{say('Insert into the specimen', 'Вставить в превью')}</p></div>
+      <section className="type-room__tray type-room__signature" aria-label={say('Signature glyphs', 'Характерные глифы')}>
+        <div className="type-room__tray-heading"><h2>{say('Signature glyphs', 'Характерные глифы')}</h2></div>
         <div className="type-room__signature-row">{signatures.map(({ character, glyph }) => <button type="button" aria-label={`${say('Try glyph', 'Попробовать глиф')} ${character} · ${glyph.id}`} key={`${character}/${glyph.id}`} onClick={() => pickSignature(character, glyph)}><GlyphSample glyph={glyph} /></button>)}</div>
       </section>
     </div>
-    <div className="type-room__foot"><span role="status">{notice || (persisted ? say('Changes saved on this device', 'Изменения сохранены на этом устройстве') : say('Changes stay in this tab', 'Изменения доступны в этой вкладке'))}</span><a href={`${import.meta.env.BASE_URL}assets/type-room/${family.id}/OFL.txt`} target="_blank" rel="noopener noreferrer">{say('Typeface license', 'Лицензия шрифта')} ↗</a></div>
+    <div className="type-room__foot"><span role="status">{notice || (!persisted ? say('Changes stay in this tab', 'Изменения доступны в этой вкладке') : '')}</span><a href={`${import.meta.env.BASE_URL}assets/type-room/${family.id}/OFL.txt`} target="_blank" rel="noopener noreferrer">{say('Typeface license', 'Лицензия шрифта')} ↗</a></div>
 
     {modal === 'gallery' && <RoomModal title={labels.gallery} closeLabel={labels.close} onClose={closeModal} wide>
       <div className="type-room-modal__body">
@@ -524,6 +535,13 @@ export default function TypeLabPage() {
         <div><dt><kbd>{say('Square / Triangle', 'Квадрат / Треугольник')}</kbd></dt><dd>{say('Switch style or canvas color', 'Сменить начертание или цвет холста')}</dd></div>
       </dl>
     </RoomModal>}
+    {modal === 'settings' && <RoomModal title={say('Specimen settings', 'Настройки превью')} closeLabel={labels.close} onClose={closeModal}>
+      <div className="type-room-modal__body type-room-modal__settings">
+        <label className="type-room__tracking"><span>{say('Tracking', 'Интервал')} <output>{draft.tracking > 0 ? '+' : ''}{draft.tracking}%</output></span><input type="range" min={-8} max={24} value={draft.tracking} onChange={event => update({ tracking: Number(event.target.value) })} /></label>
+        <label><input type="checkbox" checked={draft.guides} onChange={event => update({ guides: event.target.checked })} />{say('Guides', 'Направляющие')}</label>
+        <label><input type="checkbox" checked={draft.sound} onChange={event => { update({ sound: event.target.checked }); playSound(event.target.checked); }} />{say('Sound', 'Звук')}</label>
+      </div>
+    </RoomModal>}
     {modal === 'export' && <RoomModal title={labels.export} closeLabel={labels.close} onClose={closeModal}>
       <div className="type-room-modal__body"><p>{roomArtboard.width} × {roomArtboard.height} px · {say('current canvas', 'текущий холст')}</p><div className="type-room-modal__downloads">
         <button className="type-room__button type-room__button--primary" type="button" onClick={() => void download('svg')} disabled={exporting}><Download size={16} />{say('Vector SVG', 'SVG в кривых')}</button>
@@ -531,7 +549,9 @@ export default function TypeLabPage() {
       </div>{notice && <p role="status">{notice}</p>}</div>
     </RoomModal>}
     {modal === 'arcade' && <RoomModal title={labels.arcade} closeLabel={labels.close} onClose={closeModal} wide>
-      <Arcade glyphs={arcadeGlyphs} family={family.name} language={language} onClose={closeModal} word={draft.text} soundEnabled={draft.sound} />
+      <Suspense fallback={<p className="type-room-modal__body" role="status">{say('Loading…', 'Загрузка…')}</p>}>
+        <Arcade glyphs={arcadeGlyphs} family={family.name} language={language} onClose={closeModal} word={draft.text} soundEnabled={draft.sound} />
+      </Suspense>
     </RoomModal>}
   </section>;
 }

@@ -1,0 +1,9 @@
+{
+  "indigo": { "name": ["Indigo", "Индиго"], "background": "#3930ab", "ink": "#ffffff" },
+  "wash": { "name": ["Lavender", "Лаванда"], "background": "#e6e2fc", "ink": "#1c1734" },
+  "paper": { "name": ["Paper", "Бумага"], "background": "#ffffff", "ink": "#191919" },
+  "mist": { "name": ["Mist", "Дымка"], "background": "#f1f1f1", "ink": "#191919" },
+  "silver": { "name": ["Silver", "Серебро"], "background": "#d8d8d8", "ink": "#191919" },
+  "graphite": { "name": ["Graphite", "Графит"], "background": "#383838", "ink": "#ffffff" },
+  "ink": { "name": ["Ink", "Черный"], "background": "#191919", "ink": "#fafafa" }
+}

@@ -41,6 +41,7 @@ export interface RoomFont {
   has(character: string): boolean;
   glyph(id: number): RoomGlyph;
   variants(character: string): RoomGlyph[];
+  wordSwashes(text: string): Record<number, number>;
   ligatures(text: string): RoomGlyph[];
   signature(): { character: string; glyph: RoomGlyph }[];
   readyWords(): { text: string; glyph: RoomGlyph }[];
@@ -80,7 +81,7 @@ interface OutlineFont extends Font {
   };
 }
 
-const alternateFeature = /^(?:aalt|salt|swsh|cswh|titl|hist|ornm|nalt|case|locl|smcp|c2sc|zero|onum|lnum|pnum|tnum|ss\d\d|cv\d\d)$/;
+const alternateFeature = /^(?:aalt|salt|swsh|cswh|init|fina|titl|hist|ornm|nalt|case|locl|smcp|c2sc|zero|onum|lnum|pnum|tnum|ss\d\d|cv\d\d)$/;
 const ligatureFeature = /^(?:liga|clig|rlig|dlig|hlig|calt|rclt|hist|ss\d\d)$/;
 const plainFeatures = { liga: false, clig: false, calt: false, dlig: false, hlig: false };
 const segmenter = typeof Intl.Segmenter === 'function'
@@ -253,6 +254,8 @@ function wrapFont(font: OutlineFont): RoomFont {
   const contextualGlyphs = new Map<string, Map<number, Glyph[]>>();
   const alternateRules = readRules(font, alternateFeature);
   const ligatureRules = readRules(font, ligatureFeature);
+  const initialRules = readRules(font, /^init$/);
+  const finalRules = readRules(font, /^fina$/);
   const featureTags = [...new Set(font.GSUB?.featureList.map(({ tag }) => tag) ?? font.availableFeatures)];
   const lineHeight = font.ascent - font.descent + (font.lineGap || 0);
   let readyWordCache: ReturnType<RoomFont['readyWords']>;
@@ -351,6 +354,25 @@ function wrapFont(font: OutlineFont): RoomFont {
     has: (character) => !!character && font.glyphsForString(character.normalize('NFC')).every(({ id }) => id !== 0),
     glyph,
     variants,
+    wordSwashes(text) {
+      const positions: Record<number, number> = {};
+      for (const match of text.matchAll(/\p{L}[\p{L}\p{M}]*/gu)) {
+        const letters = segmenter ? Array.from(segmenter.segment(match[0]), item => item.segment) : Array.from(match[0]);
+        const start = Array.from(text.slice(0, match.index)).length;
+        const last = letters.at(-1);
+        const edges = [{ letter: letters[0], index: start, rules: initialRules }];
+        if (letters.length > 1 && last) {
+          edges.push({ letter: last, index: start + Array.from(match[0]).length - Array.from(last).length, rules: finalRules });
+        }
+        for (const { letter, index, rules } of edges) {
+          const [base] = font.glyphsForString(letter.normalize('NFC'));
+          if (!base?.id) continue;
+          const alternate = extractVariants(rules, base.id).find(id => id !== base.id && id > 0 && id < font.numGlyphs);
+          if (alternate !== undefined) positions[index] = alternate;
+        }
+      }
+      return positions;
+    },
     ligatures,
     signature() {
       const distinct = new Set<number>();

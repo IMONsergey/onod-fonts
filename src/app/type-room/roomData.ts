@@ -1,11 +1,15 @@
+import paperColors from './paperColors.json';
+
 export const roomFamilies = [
-  { id: 'cormorantgaramond', name: 'Cormorant Garamond', author: 'Christian Thalmann', kind: ['Display serif', 'Акцидентная антиква'], italic: true },
-  { id: 'bodonimoda', name: 'Bodoni Moda', author: 'Indestructible Type', kind: ['Didone', 'Антиква дидо'], italic: true },
-  { id: 'ebgaramond', name: 'EB Garamond', author: 'Georg Duffner, Octavio Pardo', kind: ['Old-style serif', 'Старинная антиква'], italic: true },
-  { id: 'playfairdisplay', name: 'Playfair Display', author: 'Claus Eggers Sørensen', kind: ['Display serif', 'Акцидентная антиква'], italic: true },
-  { id: 'inter', name: 'Inter', author: 'Rasmus Andersson', kind: ['Sans serif', 'Гротеск'], italic: true },
-  { id: 'firacode', name: 'Fira Code', author: 'Nikita Prokopov', kind: ['Monospace', 'Моноширинный'], italic: false },
-] as const;
+  { id: 'foglihtenno07', name: 'Foglihten No07', italic: false, format: 'woff', swashes: true },
+  { id: 'ballet', name: 'Ballet', italic: false, format: 'ttf', opticalSize: 72 },
+  { id: 'cormorantgaramond', name: 'Cormorant Garamond', italic: true },
+  { id: 'bodonimoda', name: 'Bodoni Moda', italic: true },
+  { id: 'ebgaramond', name: 'EB Garamond', italic: true },
+  { id: 'playfairdisplay', name: 'Playfair Display', italic: true },
+  { id: 'inter', name: 'Inter', italic: true },
+  { id: 'firacode', name: 'Fira Code', italic: false },
+] as const satisfies readonly { id: string; name: string; italic: boolean; format?: string; swashes?: boolean; opticalSize?: number }[];
 
 export type RoomFamily = typeof roomFamilies[number];
 export type RoomFace = 'regular' | 'italic';
@@ -18,23 +22,19 @@ export function findRoomFamily(value: string | null | undefined) {
 }
 
 export function roomFontUrl(family: RoomFamily, face: RoomFace) {
-  return `${import.meta.env.BASE_URL}assets/type-room/${family.id}/${face}.woff2`;
+  const extension = 'format' in family ? family.format : 'woff2';
+  return `${import.meta.env.BASE_URL}assets/type-room/${family.id}/${face}.${extension}`;
 }
 
-export const roomPapers = [
-  { id: 'paper', name: ['Paper', 'Бумага'], background: '#ffffff', ink: '#191919' },
-  { id: 'mist', name: ['Mist', 'Дымка'], background: '#f1f1f1', ink: '#191919' },
-  { id: 'silver', name: ['Silver', 'Серебро'], background: '#d8d8d8', ink: '#191919' },
-  { id: 'graphite', name: ['Graphite', 'Графит'], background: '#383838', ink: '#ffffff' },
-  { id: 'ink', name: ['Ink', 'Черный'], background: '#191919', ink: '#fafafa' },
-] as const;
+type RoomPaper = keyof typeof paperColors;
+export const roomPapers = (Object.keys(paperColors) as RoomPaper[]).map(id => ({ id, ...paperColors[id] }));
 
 export const roomWords = [
-  'Affinity', 'Florence', 'Office', 'Ligature', 'Garamond', 'Design', 'ONOD', 'Type / Form',
+  'Aurore', 'Rêverie', 'Allure', 'Fleur', 'Affinity', 'Florence', 'Office', 'ONOD',
   'Форма', 'Шрифт', 'Линия', 'Антиква', 'Графика', 'Лигатура',
 ];
 
-export const defaultRoomText = 'Affinity';
+export const defaultRoomText = 'Aurore';
 const storageKey = 'onod-type-room-v1';
 const favoritesKey = 'onod-type-room-glyph-favorites-v1';
 export const roomTextLimit = 72;
@@ -51,13 +51,14 @@ export interface RoomDraft {
   shadow: boolean;
   guides: boolean;
   sound: boolean;
+  swashes: boolean;
   alternates: Record<number, number>;
   ligatures: Record<number, Ligature>;
 }
 
 export const defaultRoomDraft: RoomDraft = {
-  family: 'cormorantgaramond', face: 'regular', text: defaultRoomText,
-  zoom: 100, tracking: 0, paper: 'paper', shadow: false, guides: true, sound: false,
+  family: 'foglihtenno07', face: 'regular', text: defaultRoomText,
+  zoom: 100, tracking: 0, paper: 'indigo', shadow: false, guides: false, sound: false, swashes: true,
   alternates: {}, ligatures: {},
 };
 
@@ -86,6 +87,10 @@ export function readRoomDraft(familyId?: string | null, inputText?: string | nul
   let saved: Partial<RoomDraft> = {};
   try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* browser storage may be disabled */ }
   const requestedFamily = findRoomFamily(familyId);
+  const untouchedSample = saved.family === 'cormorantgaramond' && saved.face === 'regular' && saved.text === 'Affinity'
+    && saved.paper === 'paper' && saved.zoom === 100 && saved.tracking === 0 && saved.guides === true
+    && !saved.shadow && !saved.sound && !entriesOf(saved.alternates).length && !entriesOf(saved.ligatures).length;
+  if (!requestedFamily && untouchedSample) saved = {};
   const family = requestedFamily || findRoomFamily(saved.family) || roomFamilies[0];
   const changed = Boolean(requestedFamily && requestedFamily.id !== saved.family) || (inputText !== null && inputText !== undefined);
   const alternates: RoomDraft['alternates'] = {};
@@ -109,8 +114,9 @@ export function readRoomDraft(familyId?: string | null, inputText?: string | nul
     tracking: Number.isFinite(saved.tracking) ? clamp(saved.tracking, -8, 24) : defaultRoomDraft.tracking,
     paper: roomPapers.some(paper => paper.id === saved.paper) ? saved.paper : defaultRoomDraft.paper,
     shadow: saved.shadow === true,
-    guides: saved.guides !== false,
+    guides: saved.guides ?? defaultRoomDraft.guides,
     sound: saved.sound === true,
+    swashes: saved.swashes ?? defaultRoomDraft.swashes,
     alternates,
     ligatures,
   };

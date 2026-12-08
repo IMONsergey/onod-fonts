@@ -14,7 +14,7 @@ function artLayout(shape: RoomShape, font: RoomFont, zoom: number) {
   const right = Math.max(1, shape.width, ...visible.map(({ x, glyph }) => x + glyph.bounds.maxX));
   const top = visible.length ? Math.max(...visible.map(({ y, glyph }) => y + glyph.bounds.maxY)) : font.ascent;
   const bottom = visible.length ? Math.min(...visible.map(({ y, glyph }) => y + glyph.bounds.minY)) : font.descent;
-  const scale = Math.min(size.width * 0.79 / (right - left), size.height * 0.49 / Math.max(top - bottom, 1)) * zoom / 100;
+  const scale = Math.min(size.width * 0.84 / (right - left), size.height * 0.46 / Math.max(top - bottom, 1)) * zoom / 100;
   const centerX = size.width / 2 - (left + right) * scale / 2;
   const baseline = size.height / 2 + (top + bottom) * scale / 2;
   const capGuide = font.variants('H')[0]?.bounds.maxY || font.ascent * 0.8;
@@ -36,7 +36,6 @@ export function GlyphSample({ glyph }: { glyph: RoomGlyph }) {
 interface RoomCanvasProps {
   shape: RoomShape | null;
   font: RoomFont | null;
-  paper: Scheme;
   draft: RoomDraft;
   selection: RoomSelection;
   message: string;
@@ -45,11 +44,11 @@ interface RoomCanvasProps {
   onExplore: (index: number, length: number) => void;
 }
 
-export function RoomCanvas({ shape, font, paper, draft, selection, message, description, onSelect, onExplore }: RoomCanvasProps) {
+export function RoomCanvas({ shape, font, draft, selection, message, description, onSelect, onExplore }: RoomCanvasProps) {
   const size = roomArtboard;
   const filterId = useId();
   const layout = shape && font && artLayout(shape, font, draft.zoom);
-  return <div className="type-room__stage" style={{ backgroundColor: paper.background, color: paper.ink }}>
+  return <div className="type-room__stage">
     {shape && layout && shape.entries.some(entry => entry.glyph.path) ? <svg className="type-room__drawing" viewBox={`0 0 ${size.width} ${size.height}`} role="img" aria-label={`${description} — ${draft.text}`}>
       <defs>
         <filter id={filterId} x="-30%" y="-30%" width="170%" height="175%" colorInterpolationFilters="sRGB">
@@ -65,7 +64,7 @@ export function RoomCanvas({ shape, font, paper, draft, selection, message, desc
         <g transform={`translate(${layout.centerX} ${layout.baseline}) scale(${layout.scale} ${-layout.scale})`} fill="currentColor">
           {shape.entries.map(({ glyph, index, length, x, y }, key) => {
             const selected = index < selection.end && index + length > selection.start;
-            return <path className={selected ? 'type-room__selected-path' : undefined} data-letter-index={index} key={key} d={glyph.path} transform={`translate(${x} ${y})`} />;
+            return <path data-selected={selected || undefined} data-letter-index={index} key={key} d={glyph.path} transform={`translate(${x} ${y})`} />;
           })}
         </g>
       </g>

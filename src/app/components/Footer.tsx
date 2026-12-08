@@ -27,6 +27,7 @@ export const Footer: React.FC = () => {
                 <li><Link to="/" className="hover:text-neutral-900 transition-colors">{t('nav.catalog')}</Link></li>
                 <li><Link to="/favorites" className="hover:text-neutral-900 transition-colors">{t('nav.favorites')}</Link></li>
                 <li><Link to="/compare" className="hover:text-neutral-900 transition-colors">{t('nav.compare')}</Link></li>
+                <li><Link to="/type-lab" className="hover:text-neutral-900 transition-colors">{t('nav.typeLab')}</Link></li>
                 <li><Link to="/about" className="hover:text-neutral-900 transition-colors">{t('nav.about')}</Link></li>
               </ul>
             </div>

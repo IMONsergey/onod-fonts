@@ -25,8 +25,8 @@ const ruProductOverrides: Record<string, string> = {
 };
 
 const translations: Record<Language, Record<string, string>> = {
-  en: { ...en, ...protocolEn },
-  ru: { ...ru, ...protocolRu, ...ruProductOverrides },
+  en: { ...en, ...protocolEn, 'nav.typeLab': 'Type Lab', 'page.typeLab': 'Type Lab' },
+  ru: { ...ru, ...protocolRu, ...ruProductOverrides, 'nav.typeLab': 'Глифы', 'page.typeLab': 'Редактор глифов' },
 };
 
 interface LanguageContextType {

@@ -22,6 +22,8 @@ import { Footer } from './components/Footer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import faviconImg from '../assets/favicon.png';
 
+const TypeLabPage = React.lazy(() => import('./type-room/TypeLabPage'));
+
 function readStoredFontIds(key: string): string[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -74,7 +76,7 @@ function AppContent() {
   useEffect(() => {
     const previousPath = prevPathRef.current;
     const currentPath = location.pathname;
-    const knownRoutes = ['/compare', '/favorites', '/protocol', '/about', '/privacy', '/terms', '/license'];
+    const knownRoutes = ['/compare', '/type-lab', '/favorites', '/protocol', '/about', '/privacy', '/terms', '/license'];
     const returningToCatalog = currentPath === '/' && !knownRoutes.includes(previousPath) && previousPath !== '/';
     if (!returningToCatalog) window.scrollTo(0, 0);
     prevPathRef.current = currentPath;
@@ -85,6 +87,7 @@ function AppContent() {
     let pageTitle = 'ONOD Fonts';
     if (path === '/') pageTitle = `${t('page.catalog')} — ONOD Fonts`;
     else if (path === '/compare') pageTitle = `${t('page.compare')} — ONOD Fonts`;
+    else if (path === '/type-lab') pageTitle = `${t('page.typeLab')} — ONOD Fonts`;
     else if (path === '/favorites') pageTitle = `${t('page.favorites')} — ONOD Fonts`;
     else if (path === '/protocol') pageTitle = `${t('page.protocol')} — ONOD Fonts`;
     else if (path === '/about') pageTitle = `${t('page.about')} — ONOD Fonts`;
@@ -148,6 +151,7 @@ function AppContent() {
   const getActivePage = () => {
     if (location.pathname === '/') return 'catalog';
     if (location.pathname === '/compare') return 'compare';
+    if (location.pathname === '/type-lab') return 'typeLab';
     if (location.pathname === '/favorites') return 'favorites';
     if (location.pathname === '/protocol') return 'protocol';
     if (location.pathname === '/about') return 'about';
@@ -165,6 +169,7 @@ function AppContent() {
           if (page === 'catalog') navigate('/');
           else if (page === 'favorites') navigate('/favorites');
           else if (page === 'compare') openWorkbench();
+          else if (page === 'typeLab') navigate('/type-lab');
           else if (page === 'protocol') navigate('/protocol');
           else if (page === 'about') navigate('/about');
         }}
@@ -176,6 +181,7 @@ function AppContent() {
           <Routes location={location} key={location.pathname}>
             <Route path="/" element={<PageTransition><FontCatalogPage fonts={mockFonts} previewText={previewText} setPreviewText={setPreviewText} favorites={favorites} toggleFavorite={toggleFavorite} compareList={compareList} toggleCompare={toggleCompare} viewDetails={viewDetails} onOpenStack={() => openWorkbench()} /></PageTransition>} />
             <Route path="/compare" element={<PageTransition><ComparePage fonts={mockFonts.filter(font => compareList.includes(font.id))} allFonts={mockFonts} previewText={previewText} setPreviewText={setPreviewText} removeFromCompare={toggleCompare} toggleCompare={toggleCompare} onBack={() => navigate('/')} /></PageTransition>} />
+            <Route path="/type-lab" element={<PageTransition><React.Suspense fallback={<p role="status" className="p-8 font-mono text-xs">{t('page.typeLab')}…</p>}><TypeLabPage /></React.Suspense></PageTransition>} />
             <Route path="/favorites" element={<PageTransition><FavoritesPage fonts={mockFonts.filter(font => favorites.includes(font.id))} previewText={previewText} setPreviewText={setPreviewText} toggleFavorite={toggleFavorite} compareList={compareList} toggleCompare={toggleCompare} viewDetails={viewDetails} onGoToCatalog={() => navigate('/')} /></PageTransition>} />
             <Route path="/about" element={<PageTransition><AboutPage onNavigateHome={() => navigate('/')} /></PageTransition>} />
             <Route path="/protocol" element={<PageTransition><ProtocolPage /></PageTransition>} />

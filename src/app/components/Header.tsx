@@ -1,6 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { Menu, Heart, X, type LucideIcon, Info, LayoutGrid, Globe, BookOpen, Layers } from "lucide-react";
+import { Menu, Heart, X, type LucideIcon, Info, LayoutGrid, Globe, BookOpen, Layers, Type } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n";
@@ -128,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             aria-label="ONOD Fonts — catalog"
             onClick={() => navigate("/")}
-            className="flex items-center px-6 hover:bg-neutral-50 transition-colors h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800"
+            className="flex items-center px-4 sm:px-6 hover:bg-neutral-50 transition-colors h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800"
           >
             <span className="flex items-center text-neutral-800">
               <svg width="100" height="20" viewBox="0 0 215 42" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -141,9 +141,10 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
 
-        <nav className="hidden md:flex items-stretch h-full ml-auto" aria-label="Primary">
+        <nav className="hidden lg:flex items-stretch h-full ml-auto" aria-label="Primary">
           <NavItem page="catalog" label={t('nav.catalog')} icon={LayoutGrid} />
           <NavItem page="compare" label={t('nav.compare')} icon={Layers} count={compareCount} />
+          <NavItem page="typeLab" label={t('nav.typeLab')} icon={Type} />
           <NavItem page="favorites" label={t('nav.favorites')} icon={Heart} count={favoritesCount} />
           <div className="w-px bg-neutral-200/60 my-3" aria-hidden="true" />
           <NavItem page="protocol" label={t('nav.protocol')} icon={BookOpen} />
@@ -161,11 +162,15 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </nav>
 
-        <div className="flex md:hidden">
+        <div className="flex lg:hidden">
+          <button type="button" className={cn("px-3 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800", activePage === 'typeLab' ? 'text-neutral-800 bg-neutral-100' : 'text-neutral-500 hover:bg-neutral-50')}
+            onClick={() => goToPage('typeLab')} aria-label={t('nav.typeLab')} aria-current={activePage === 'typeLab' ? 'page' : undefined}>
+            <Type className="w-5 h-5" aria-hidden="true" />
+          </button>
           <button
             type="button"
             className={cn(
-              "px-4 flex items-center justify-center transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800",
+              "px-3 sm:px-4 flex items-center justify-center transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800",
               activePage === "compare" ? "text-neutral-800" : "text-neutral-400 hover:text-neutral-800 hover:bg-neutral-50",
             )}
             onClick={() => goToPage("compare")}
@@ -178,7 +183,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             className={cn(
-              "px-4 flex items-center justify-center transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800",
+              "px-3 sm:px-4 flex items-center justify-center transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800",
               activePage === "favorites" ? "text-neutral-800" : "text-neutral-400 hover:text-neutral-800 hover:bg-neutral-50",
             )}
             onClick={() => goToPage("favorites")}
@@ -191,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             ref={menuTriggerRef}
             type="button"
-            className="px-5 text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50 transition-all flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800"
+            className="px-3 sm:px-5 text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50 transition-all flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-800"
             onClick={() => setIsMobileMenuOpen(open => !open)}
             aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={isMobileMenuOpen}
@@ -213,7 +218,7 @@ export const Header: React.FC<HeaderProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
-              className="fixed inset-0 top-16 z-[59] md:hidden"
+              className="fixed inset-0 top-16 z-[59] lg:hidden"
               role="dialog"
               aria-modal="true"
               aria-label="Navigation"
@@ -233,6 +238,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {[
                     { page: "catalog", label: t('nav.catalog'), count: undefined },
                     { page: "compare", label: t('nav.compare'), count: compareCount },
+                    { page: "typeLab", label: t('nav.typeLab'), count: undefined },
                     { page: "favorites", label: t('nav.favorites'), count: favoritesCount },
                     { page: "protocol", label: t('nav.protocol'), count: undefined },
                     { page: "about", label: t('nav.about'), count: undefined },

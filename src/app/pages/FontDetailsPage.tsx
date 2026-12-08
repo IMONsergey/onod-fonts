@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, AlignCenter, AlignLeft, AlignRight, ArrowLeft, Check, Code, Download, ExternalLink, Heart, Minus, Plus } from "lucide-react";
+import { AlertTriangle, AlignCenter, AlignLeft, AlignRight, ArrowLeft, Check, Code, Download, ExternalLink, Heart, Minus, Plus, Type } from "lucide-react";
+import { Link } from "react-router";
 import { Font, mockFonts, hasInteractiveSpecimen } from "@/data/mockFonts";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { FontLoader } from "@/components/FontLoader";
@@ -9,6 +10,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { useFontRuntimeStatus } from "@/lib/fontRuntime";
 import { getEffectiveAuthor, getEffectiveCssStack, getEffectiveFamilyName, getEffectiveLanguages, getEffectiveSourceLabel, getEffectiveSourceUrl, getEffectiveWeights, getGoogleSpecimenUrl, getSpecimenWeights, getFontTrustReport, isEffectivelyVariable } from "@/lib/fontTrust";
 import { toast } from "sonner";
+import { findRoomFamily } from "@/type-room/roomData";
 
 interface FontDetailsProps {
   font: Font;
@@ -31,6 +33,7 @@ export const FontDetailsPage: React.FC<FontDetailsProps> = ({ font, onBack, togg
   const weights = useMemo(() => getEffectiveWeights(font), [font]);
   const scripts = useMemo(() => getEffectiveLanguages(font), [font]);
   const familyName = getEffectiveFamilyName(font);
+  const labFamily = findRoomFamily(familyName);
   const author = getEffectiveAuthor(font);
   const sourceUrl = getEffectiveSourceUrl(font);
   const sourceLabel = getEffectiveSourceLabel(font);
@@ -102,6 +105,7 @@ export const FontDetailsPage: React.FC<FontDetailsProps> = ({ font, onBack, togg
     <div className="sticky top-16 z-50 h-16 bg-white border-b border-neutral-200 flex items-center">
       <button type="button" onClick={onBack} aria-label={t("details.back")} className="h-full px-5 md:px-7 border-r border-neutral-200 hover:bg-neutral-50 flex items-center gap-2"><ArrowLeft className="w-4 h-4"/><span className="hidden sm:inline font-mono text-[10px] uppercase tracking-widest">{t("details.back")}</span></button>
       <div className="flex-1 min-w-0 px-4 text-center font-mono text-[10px] uppercase tracking-widest text-neutral-400 truncate">{familyName} / {font.categories.join(" + ")}</div>
+      {labFamily && <Link to={`/type-lab?font=${labFamily.id}`} className="h-full px-3 sm:px-5 border-l border-neutral-200 flex items-center gap-2 hover:bg-neutral-50 font-mono text-[10px] uppercase" aria-label={t('page.typeLab')}><Type className="w-4 h-4" aria-hidden="true"/><span className="hidden lg:inline">{t('nav.typeLab')}</span></Link>}
       {interactive && <button type="button" onClick={() => toggleCompare(font.id)} className="h-full px-5 border-l border-neutral-200" aria-label={isCompare ? t("card.removeFromCompare") : t("card.addToCompare")}>{isCompare ? <Minus className="w-4 h-4"/> : <Plus className="w-4 h-4"/>}</button>}
       <button type="button" onClick={() => toggleFavorite(font.id)} className="h-full px-5 border-l border-neutral-200" aria-label={isFavorite ? t("card.removeFromFavorites") : t("card.addToFavorites")}><Heart className={cn("w-4 h-4", isFavorite && "fill-current")}/></button>
       {showLegacyDownload && <button type="button" onClick={() => open(font.downloadUrl!)} className="h-full px-5 border-l border-neutral-200 hidden sm:flex items-center gap-2 font-mono text-[10px] uppercase"><Download className="w-3.5 h-3.5"/>{t("details.download")}</button>}

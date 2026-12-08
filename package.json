@@ -28,6 +28,7 @@
   "dependencies": {
     "@floating-ui/react-dom": "2.1.6",
     "clsx": "2.1.1",
+    "fontkit": "3.0.0",
     "lucide-react": "0.487.0",
     "motion": "12.23.24",
     "react": "18.3.1",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.1.12",
+    "@types/fontkit": "2.0.9",
     "@types/node": "22.20.1",
     "@types/react": "18.3.20",
     "@types/react-dom": "18.3.6",

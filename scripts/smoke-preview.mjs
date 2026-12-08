@@ -55,6 +55,11 @@ try {
   const home = await assertHtml(base);
   await assertHtml(`${base}compare?fonts=rsms-288`);
   await assertHtml(`${base}rsms-288`);
+  await assertHtml(`${base}type-lab`);
+  const labFont = await fetch(`${origin}${base}assets/type-room/cormorantgaramond/regular.woff2`);
+  if (!labFont.ok || Buffer.from(await labFont.arrayBuffer()).subarray(0, 4).toString('ascii') !== 'wOF2') {
+    throw new Error('Type Lab default font is missing or invalid.');
+  }
   const assetCount = await assertAssets(home);
   console.log(`Production preview smoke passed: home + direct routes + ${assetCount} assets.`);
 } finally {

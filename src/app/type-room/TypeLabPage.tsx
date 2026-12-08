@@ -6,7 +6,7 @@ import type { ArcadeGlyph } from './Arcade';
 import { GlyphSample, RoomCanvas, exportRoomSvg, makeRoomDownload, roomArtboard, type RoomSelection } from './RoomCanvas';
 import type { RoomFont, RoomGlyph } from './fontEngine';
 import {
-  clamp, defaultRoomText, editRoomText, findRoomFamily, firstRoomLetter, getRoomLetters, readRoomDraft, readRoomFavorites,
+  clamp, defaultRoomText, editRoomText, findRoomFamily, firstRoomLetter, getRoomLetters, preferredRoomFace, readRoomDraft, readRoomFavorites,
   roomFamilies, roomFontUrl, roomPapers, roomTextLimit, roomWords, roomZoom, saveRoomDraft, saveRoomFavorites,
   type RoomDraft, type RoomFace, type RoomFamily,
 } from './roomData';
@@ -80,6 +80,7 @@ export default function TypeLabPage() {
   const [persisted, setPersisted] = useState(true);
   const soundRef = useRef<AudioContext | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const familyStrip = useRef<HTMLDivElement>(null);
   const toolsRegion = useRef<HTMLDivElement>(null);
   const sessionParams = useRef(params);
   const family = findRoomFamily(draft.family) || roomFamilies[0];
@@ -99,7 +100,7 @@ export default function TypeLabPage() {
   const builtInWords = useMemo(() => panel === 'words' ? font?.readyWords().slice(0, 30) ?? [] : [], [font, panel]);
   const words = useMemo(() => {
     if (!font) return [];
-    const presets = (language === 'ru' ? [...roomWords.slice(8), ...roomWords.slice(0, 8)] : roomWords)
+    const presets = [...roomWords[language], ...roomWords[language === 'ru' ? 'en' : 'ru']]
       .filter(word => Array.from(word).every(letter => !letter.trim() || font.has(letter)));
     return [...new Set([...builtInWords.map(word => word.text), ...presets])];
   }, [font, language, builtInWords]);
@@ -151,6 +152,15 @@ export default function TypeLabPage() {
   useEffect(() => { setPersisted(saveRoomDraft(draft)); }, [draft]);
   useEffect(() => { saveRoomFavorites(favorites); }, [favorites]);
   useEffect(() => () => { void soundRef.current?.close().catch(() => undefined); }, []);
+  useEffect(() => {
+    const rail = familyStrip.current;
+    const selected = rail?.querySelector('[aria-pressed="true"]');
+    if (!rail || !selected) return;
+    const visible = rail.getBoundingClientRect();
+    const button = selected.getBoundingClientRect();
+    if (button.left < visible.left) rail.scrollLeft -= visible.left - button.left;
+    else if (button.right > visible.right) rail.scrollLeft += button.right - visible.right;
+  }, [family.id]);
   useEffect(() => {
     if (panel === 'variants') return;
     const dismiss = (event: PointerEvent) => {
@@ -207,8 +217,9 @@ export default function TypeLabPage() {
   function pickFamily(id: RoomFamily['id']) {
     if (id === draft.family) return;
     const next = findRoomFamily(id);
+    if (!next) return;
     setFavoriteOnly(false);
-    update({ family: id, face: next?.italic ? draft.face : 'regular', alternates: {}, ligatures: {} });
+    update({ family: id, face: preferredRoomFace(next, draft.face), alternates: {}, ligatures: {} });
     playSound();
   }
 
@@ -419,7 +430,7 @@ export default function TypeLabPage() {
   return <section className="type-room" aria-labelledby="type-room-title">
     <h1 className="sr-only" id="type-room-title">{labels.title}</h1>
     <div className="type-room__top">
-      <div className="type-room__families" role="group" aria-label={labels.family}>
+      <div className="type-room__families" ref={familyStrip} role="group" aria-label={labels.family}>
         {roomFamilies.map(item => <button key={item.id} type="button" aria-pressed={family.id === item.id} onClick={() => pickFamily(item.id)}>{item.name}</button>)}
       </div>
       <div className="type-room__header-actions">
@@ -436,8 +447,8 @@ export default function TypeLabPage() {
             <button type="button" aria-pressed={!draft.swashes} onClick={() => update({ swashes: false })}>{say('Classic', 'Классика')}</button>
           </> : family.italic ? <>
             <button type="button" aria-pressed={draft.face === 'regular'} onClick={() => pickFace('regular')}>{say('Regular', 'Прямое')}</button>
-            <button type="button" aria-pressed={draft.face === 'italic'} onClick={() => pickFace('italic')}>{say('Italic', 'Курсив')}</button>
-          </> : <span className="type-room__style-name">{family.id === 'ballet' ? say('Calligraphy', 'Каллиграфия') : say('Regular', 'Прямое')}</span>}
+            <button type="button" aria-pressed={draft.face === 'italic'} onClick={() => pickFace('italic')}>{family.id === 'maziusdisplay' ? say('Extra Italic', 'Экстракурсив') : say('Italic', 'Курсив')}</button>
+          </> : <span className="type-room__style-name">{'calligraphic' in family ? say('Calligraphy', 'Каллиграфия') : say('Regular', 'Прямое')}</span>}
         </div>
         <div className="type-room__features" ref={toolsRegion}>
           <button type="button" className="type-room__tool" aria-expanded={panel === 'ligatures'} aria-controls={panel === 'ligatures' ? 'type-room-options' : undefined} onClick={() => setPanel(panel === 'ligatures' ? 'variants' : 'ligatures')}>{say('Ligatures', 'Лигатуры')} <ChevronDown size={12} /></button>

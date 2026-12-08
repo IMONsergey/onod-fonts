@@ -360,14 +360,15 @@ function wrapFont(font: OutlineFont): RoomFont {
         const letters = segmenter ? Array.from(segmenter.segment(match[0]), item => item.segment) : Array.from(match[0]);
         const start = Array.from(text.slice(0, match.index)).length;
         const last = letters.at(-1);
-        const edges = [{ letter: letters[0], index: start, rules: initialRules }];
+        const edges = [{ letter: letters[0], index: start, rules: initialRules, suffix: '.init' }];
         if (letters.length > 1 && last) {
-          edges.push({ letter: last, index: start + Array.from(match[0]).length - Array.from(last).length, rules: finalRules });
+          edges.push({ letter: last, index: start + Array.from(match[0]).length - Array.from(last).length, rules: finalRules, suffix: '.fina' });
         }
-        for (const { letter, index, rules } of edges) {
+        for (const { letter, index, rules, suffix } of edges) {
           const [base] = font.glyphsForString(letter.normalize('NFC'));
           if (!base?.id) continue;
-          const alternate = extractVariants(rules, base.id).find(id => id !== base.id && id > 0 && id < font.numGlyphs);
+          const alternate = extractVariants(rules, base.id).find(id => id !== base.id && id > 0 && id < font.numGlyphs)
+            ?? variants(letter).find(candidate => font.getGlyph(candidate.id).name?.endsWith(suffix))?.id;
           if (alternate !== undefined) positions[index] = alternate;
         }
       }

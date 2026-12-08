@@ -2,14 +2,18 @@ import paperColors from './paperColors.json';
 
 export const roomFamilies = [
   { id: 'foglihtenno07', name: 'Foglihten No07', italic: false, format: 'woff', swashes: true },
-  { id: 'ballet', name: 'Ballet', italic: false, format: 'ttf', opticalSize: 72 },
+  { id: 'onoddisplay', name: 'ONOD Display', italic: false, swashes: true },
+  { id: 'ballet', name: 'Ballet', italic: false, format: 'ttf', opticalSize: 72, calligraphic: true },
+  { id: 'maziusdisplay', name: 'Mazius Display', italic: true, preferredFace: 'italic' },
+  { id: 'luxuriousscript', name: 'Luxurious Script', italic: false, format: 'woff', swashes: true },
+  { id: 'greatvibes', name: 'Great Vibes', italic: false, format: 'woff', calligraphic: true },
   { id: 'cormorantgaramond', name: 'Cormorant Garamond', italic: true },
   { id: 'bodonimoda', name: 'Bodoni Moda', italic: true },
   { id: 'ebgaramond', name: 'EB Garamond', italic: true },
   { id: 'playfairdisplay', name: 'Playfair Display', italic: true },
   { id: 'inter', name: 'Inter', italic: true },
   { id: 'firacode', name: 'Fira Code', italic: false },
-] as const satisfies readonly { id: string; name: string; italic: boolean; format?: string; swashes?: boolean; opticalSize?: number }[];
+] as const satisfies readonly { id: string; name: string; italic: boolean; format?: string; swashes?: boolean; opticalSize?: number; preferredFace?: RoomFace; calligraphic?: boolean }[];
 
 export type RoomFamily = typeof roomFamilies[number];
 export type RoomFace = 'regular' | 'italic';
@@ -26,13 +30,18 @@ export function roomFontUrl(family: RoomFamily, face: RoomFace) {
   return `${import.meta.env.BASE_URL}assets/type-room/${family.id}/${face}.${extension}`;
 }
 
+export function preferredRoomFace(family: RoomFamily, fallback: RoomFace = 'regular'): RoomFace {
+  if ('preferredFace' in family) return family.preferredFace;
+  return family.italic ? fallback : 'regular';
+}
+
 type RoomPaper = keyof typeof paperColors;
 export const roomPapers = (Object.keys(paperColors) as RoomPaper[]).map(id => ({ id, ...paperColors[id] }));
 
-export const roomWords = [
-  'Aurore', 'Rêverie', 'Allure', 'Fleur', 'Affinity', 'Florence', 'Office', 'ONOD',
-  'Форма', 'Шрифт', 'Линия', 'Антиква', 'Графика', 'Лигатура',
-];
+export const roomWords = {
+  en: ['Aurore', 'Rêverie', 'Allure', 'Fleur', 'Affinity', 'Florence', 'Office', 'ONOD', 'love', 'Volute'],
+  ru: ['Форма', 'Шрифт', 'Линия', 'Антиква', 'Графика', 'Лигатура', 'Аврора', 'Рассвет', 'Весна'],
+};
 
 export const defaultRoomText = 'Aurore';
 const storageKey = 'onod-type-room-v1';
@@ -93,6 +102,7 @@ export function readRoomDraft(familyId?: string | null, inputText?: string | nul
   if (!requestedFamily && untouchedSample) saved = {};
   const family = requestedFamily || findRoomFamily(saved.family) || roomFamilies[0];
   const changed = Boolean(requestedFamily && requestedFamily.id !== saved.family) || (inputText !== null && inputText !== undefined);
+  const savedFace = saved.face === 'regular' || saved.face === 'italic' ? saved.face : undefined;
   const alternates: RoomDraft['alternates'] = {};
   const ligatures: RoomDraft['ligatures'] = {};
   if (!changed) {
@@ -108,7 +118,7 @@ export function readRoomDraft(familyId?: string | null, inputText?: string | nul
   }
   return {
     family: family.id,
-    face: !changed && saved.face === 'italic' && family.italic ? 'italic' : 'regular',
+    face: !changed && savedFace ? (family.italic ? savedFace : 'regular') : preferredRoomFace(family),
     text: cleanRoomText(inputText ?? (typeof saved.text === 'string' ? saved.text : defaultRoomText)),
     zoom: Number.isFinite(saved.zoom) ? clamp(saved.zoom, roomZoom.min, roomZoom.max) : defaultRoomDraft.zoom,
     tracking: Number.isFinite(saved.tracking) ? clamp(saved.tracking, -8, 24) : defaultRoomDraft.tracking,

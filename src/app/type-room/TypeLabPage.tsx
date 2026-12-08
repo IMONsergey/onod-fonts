@@ -443,8 +443,10 @@ export default function TypeLabPage() {
           </div>
         </div>
         <div className="type-room__field type-room__toggles">
-          <label><input type="checkbox" checked={draft.guides} onChange={event => update({ guides: event.target.checked })} />{say('Guides', 'Направляющие')}</label>
-          <label><input type="checkbox" checked={draft.shadow} onChange={event => update({ shadow: event.target.checked })} />{say('Shadow', 'Тень')}</label>
+          <div className="type-room__toggle-fields">
+            <label><input type="checkbox" checked={draft.guides} onChange={event => update({ guides: event.target.checked })} />{say('Guides', 'Направляющие')}</label>
+            <label><input type="checkbox" checked={draft.shadow} onChange={event => update({ shadow: event.target.checked })} />{say('Shadow', 'Тень')}</label>
+          </div>
           <button type="button" aria-label={say('Sound', 'Звук')} aria-pressed={draft.sound} className="type-room__icon" onClick={() => { update({ sound: !draft.sound }); playSound(!draft.sound); }}>{draft.sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
         </div>
       </section>

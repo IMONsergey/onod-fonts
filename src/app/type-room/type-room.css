@@ -109,10 +109,10 @@
 .type-room__swatch { display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid #cccccc; }
 .type-room__swatch[aria-pressed='true'] { outline: 1px solid #191919; outline-offset: 1px; }
 .type-room__swatch:focus-visible { outline: 2px solid #191919; outline-offset: 1px; }
-.type-room__toggles { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 3px; }
-.type-room__toggles label { grid-column: 1; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--type-room-ink); }
-.type-room__toggles input { width: 13px; height: 13px; }
-.type-room__toggles button { grid-column: 2; grid-row: 1 / span 2; }
+.type-room__toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.type-room__toggle-fields { display: grid; flex: 1 1 99px; gap: 7px; }
+.type-room__toggles label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--type-room-ink); }
+.type-room__toggles input { flex: 0 0 13px; width: 13px; height: 13px; }
 .type-room__specimen-bar,
 .type-room__specimen-status { display: flex; justify-content: space-between; align-items: center; gap: 5px 13px; padding: 9px 14px; min-height: 36px; color: var(--type-room-muted); background: #ffffff; }
 .type-room__specimen-bar { border-bottom: 1px solid var(--type-room-rule); }
